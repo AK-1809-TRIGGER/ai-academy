@@ -9,24 +9,52 @@ from dj_rest_auth.views import LoginView as RestAuthLoginView
 from django.views.decorators.csrf import csrf_exempt
 from django.http import JsonResponse
 import json
-from .models import JoinSubmission
+from .forms import JoinSubmissionForm
 
-@csrf_exempt  # remove if you handle CSRF token in React
+@csrf_exempt  # Public interest form; production needs abuse protection.
 def join_submit(request):
-    if request.method == "POST":
+    if request.method != "POST":
+        response = JsonResponse({"error": "Only POST is supported."}, status=405)
+        response["Allow"] = "POST"
+        return response
+    if request.content_type != "application/json":
+        return JsonResponse({"error": "Use application/json."}, status=415)
+
+    try:
         data = json.loads(request.body)
-        submission = JoinSubmission.objects.create(
-            full_name=data.get('fullName'),
-            email=data.get('email'),
-            phone=data.get('phone'),
-            course=data.get('course'),
-            qualification=data.get('qualification'),
-            skills=data.get('skills'),
-            linkedin=data.get('linkedin', ''),
-            message=data.get('message', '')
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON."}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Expected a JSON object."}, status=400)
+
+    field_names = {
+        "fullName": "full_name",
+        "email": "email",
+        "phone": "phone",
+        "course": "course",
+        "qualification": "qualification",
+        "skills": "skills",
+        "linkedin": "linkedin",
+        "message": "message",
+    }
+    payload = {}
+    for api_name, form_name in field_names.items():
+        value = data.get(api_name, "")
+        if not isinstance(value, str):
+            return JsonResponse(
+                {"error": f"{api_name} must be a string."}, status=400
+            )
+        payload[form_name] = value
+
+    form = JoinSubmissionForm(payload)
+    if not form.is_valid():
+        # Return field names only; never echo personal form values.
+        return JsonResponse(
+            {"error": "Check the submitted fields.", "fields": list(form.errors)},
+            status=400,
         )
-        return JsonResponse({"ok": True, "id": submission.id})
-    return JsonResponse({"error": "Invalid request"}, status=400)
+    submission = form.save()
+    return JsonResponse({"ok": True, "id": submission.id}, status=201)
 
 
 class PreregisterView(generics.CreateAPIView):

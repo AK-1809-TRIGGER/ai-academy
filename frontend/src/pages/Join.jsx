@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { courseData } from "../components/lib/constsnt"; 
 import Footer from "../components/common/Footer"; 
 
+const API_BASE = (import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000").replace(/\/$/, "");
+
 const Join = () => {
   const [formData, setFormData] = useState({
     fullName: "",
@@ -22,7 +24,7 @@ const Join = () => {
     e.preventDefault();
 
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/join/", {
+      const res = await fetch(`${API_BASE}/api/join/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -45,7 +47,7 @@ const Join = () => {
           message: "",
         });
       } else {
-        alert("Error: " + (data.error || "Something went wrong"));
+        alert("Error: " + (data.error || data.detail || "Something went wrong"));
       }
     } catch (err) {
       console.error("Error submitting form:", err);
